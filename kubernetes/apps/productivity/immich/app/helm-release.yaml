@@ -63,16 +63,16 @@ spec:
                 memory: 1Gi
           recovery:
             method: object_store
-            credentials: garage
+            credentials: garage-v4
           backups:
             enabled: true
-            credentials: garage
+            credentials: garage-v5
             scheduledBackups:
               - name: daily-backup
                 schedule: "0 20 0 * * *"
                 backupOwnerReference: self
                 immediate: true
-                suspend: false
+                suspend: true
     persistence:
       library:
         type: nfs
@@ -98,21 +98,25 @@ spec:
         type: nfs
         server: ${TRUENAS_IP}
         path: ${IMMICH_NFS_PATH}/video
-    ingress:
+    route:
       main:
         enabled: true
-        ingressClassName: external
-        hosts:
-          - host: immich.${DOMAIN_0}
-        integrations:
-          certManager:
-            certificateIssuer: domain-0-le-prod
-            enabled: true
+        gateway: envoy-external
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - immich.${DOMAIN_0}
     credentials:
-      garage:
+      garage-v4:
         type: s3
         url: ${GARAGE_S3_URL}
-        bucket: ${GARAGE_S3_BUCKET}
-        accessKey: ${GARAGE_S3_ACCESSKEY}
-        secretKey: ${GARAGE_S3_SECRETKEY}
-        encrKey: ${GARAGE_S3_ENCRYPTIONKEY}
+        bucket: ${GARAGE_S3_BUCKET_V4}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V4}
+        secretKey: ${GARAGE_S3_SECRETKEY_V4}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V4}
+      garage-v5:
+        type: s3
+        url: ${GARAGE_S3_URL}
+        bucket: ${GARAGE_S3_BUCKET_V5}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V5}
+        secretKey: ${GARAGE_S3_SECRETKEY_V5}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V5}
