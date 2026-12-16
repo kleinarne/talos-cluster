@@ -1,0 +1,49 @@
+---
+# One-shot: rsync the scratch restore into the chart's live data PVC.
+# Preserves the app.ini rendered by the chart init (it is regenerated every
+# boot anyway, but keep the tree consistent with what migrate validated).
+# Apply manually AFTER the ReplicationDestination finished. Delete after use.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: forgejo-rehydrate
+  namespace: forgejo
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        volsync.backube/ignore-mover: "true"
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsUser: 0
+      containers:
+        - name: rehydrate
+          image: alpine:3
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              apk add --no-cache rsync >/dev/null
+              # Keep the chart-rendered app.ini (secrets live there now)
+              cp /target/gitea/conf/app.ini /tmp/app.ini.chart
+              rsync -a --delete /scratch/ /target/
+              # restore limits the tree to uid 1000 anyway; enforce anyway
+              chown -R 1000:1000 /target
+              cp /tmp/app.ini.chart /target/gitea/conf/app.ini
+              chown 1000:1000 /target/gitea/conf/app.ini
+              echo REHYDRATE-OK
+          volumeMounts:
+            - name: scratch
+              mountPath: /scratch
+            - name: target
+              mountPath: /target
+      volumes:
+        - name: scratch
+          persistentVolumeClaim:
+            claimName: forgejo-restore-scratch
+        - name: target
+          persistentVolumeClaim:
+            claimName: forgejo-data

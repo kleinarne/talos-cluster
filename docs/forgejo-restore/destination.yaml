@@ -1,0 +1,36 @@
+---
+# One-shot: restore latest snapshot of the frozen v4 forgejo repo into a
+# scratch PVC. V4 bucket credentials. Apply manually, delete after use.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: forgejo-restore-restic
+  namespace: forgejo
+type: Opaque
+stringData:
+  RESTIC_REPOSITORY: s3:${GARAGE_S3_URL}/${GARAGE_S3_BUCKET_V4}/forgejo
+  RESTIC_PASSWORD: ${GARAGE_S3_ENCRYPTIONKEY_V4}
+  AWS_ACCESS_KEY_ID: ${GARAGE_S3_ACCESSKEY_V4}
+  AWS_SECRET_ACCESS_KEY: ${GARAGE_S3_SECRETKEY_V4}
+---
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  name: forgejo-restore
+  namespace: forgejo
+spec:
+  trigger:
+    manual: restore-once
+  restic:
+    copyMethod: Snapshot
+    repository: forgejo-restore-restic
+    accessModes: [ReadWriteOnce]
+    capacity: 10Gi
+    storageClassName: longhorn
+    volumeSnapshotClassName: longhorn-snapshot-vsc
+    moverSecurityContext:
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+    # v4 snapshots were taken with path /data at the volume root
+    cacheCapacity: 1Gi
