@@ -1,0 +1,118 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/trueforge-org/truecharts/master/.schemas/values.schema.json
+image:
+  repository: code.forgejo.org/forgejo/forgejo
+  tag: 17.0.1-rootless
+  pullPolicy: IfNotPresent
+service:
+  main:
+    ports:
+      main:
+        port: 10037
+        targetPort: 3000
+  ssh:
+    enabled: true
+    ports:
+      ssh:
+        enabled: true
+        port: 2222
+        targetPort: 2222
+persistence:
+  data:
+    enabled: true
+    mountPath: "/data"
+    targetSelectAll: true
+  varlib:
+    enabled: true
+    mountPath: "/var/lib/gitea"
+    type: emptyDir
+# Configure commit/action signing prerequisites
+signing:
+  enabled: true
+  gpgHome: /data/git/.gnupg
+admin:
+  # existingSecret must contain keys GITEA_ADMIN_USERNAME and GITEA_ADMIN_PASSWORD.
+  existingSecret: forgejo-admin-secret
+  username: ""
+  password: ""
+  email: ""
+  passwordMode: keepUpdated  # Options: initialOnlyNoReset, initialOnlyRequireReset, or keepUpdated
+metrics:
+  main:
+    enabled: false
+    type: "servicemonitor"
+    endpoints:
+      - port: main
+        path: /metrics
+ldap:
+  enabled: false
+oauth:
+  enabled: false
+config:
+  APP_NAME: "Forgejo: Beyond coding. We forge."
+  RUN_MODE: prod
+  ALLOWED_HOST_LIST: "127.0.0.1"
+  nodeIP: 127.0.0.1
+# app.ini secrets rendered verbatim into the rendered app.ini.
+# REQUIRED for restore continuity: rotating any of these locks data encrypted
+# in the sqlite DB, invalidates LFS objects, and kills active oauth2 tokens.
+configSecrets:
+  SECRET_KEY: ""
+  INTERNAL_TOKEN: ""
+  LFS_JWT_SECRET: ""
+  OAUTH2_JWT_SECRET: ""
+customConfig: []
+# - name: mailer
+#   keys:
+#     - name: ENABLED
+#       value: "true"
+dependencies:
+  postgresql:
+    enabled: false
+    depconfig:
+      postgresqlUsername: forgejo
+      postgresqlDatabase: forgejo
+  memcached:
+    enabled: false
+securityContext:
+  container:
+    runAsUser: 1000
+    runAsGroup: 1000
+  pod:
+    fsGroup: 1000
+workload:
+  main:
+    podSpec:
+      initContainers:
+        1-init-directories:
+          enabled: true
+          imageSelector: image
+          type: init
+          command:
+            - "/usr/sbin/init_directory_structure.sh"
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+          envFrom:
+            - configMapRef:
+                name: forgejo-env
+        2-configure-forgejo:
+          enabled: true
+          imageSelector: image
+          type: init
+          command:
+            - "/usr/sbin/configure_forgejo.sh"
+          envFrom:
+            - configMapRef:
+                name: forgejo-env
+      containers:
+        main:
+          probes:
+            liveness:
+              type: tcp
+            readiness:
+              type: tcp
+            startup:
+              type: tcp
+          envFrom:
+            - configMapRef:
+                name: forgejo-env

@@ -1,0 +1,31 @@
+annotations:
+  trueforge.org/category: GIT
+  trueforge.org/max_helm_version: "4.1"
+  trueforge.org/min_helm_version: "3.14"
+  truecharts.org/train: custom
+apiVersion: v2
+appVersion: "17.0.1"
+dependencies:
+  - name: common
+    version: 32.15.0
+    repository: oci://oci.trueforge.org/truecharts
+deprecated: false
+description: Forgejo git forge, custom chart following TrueCharts patterns (gitea chart as structural template)
+home: https://forgejo.org
+icon: https://truecharts.org/img/hotlink-ok/chart-icons/forgejo.webp
+keywords:
+  - git
+  - forgejo
+  - issue tracker
+  - code review
+  - wiki
+kubeVersion: ">=1.33.0-0"
+maintainers:
+  - name: Arne Klein
+name: forgejo
+sources:
+  - https://code.forgejo.org/forgejo/forgejo
+  - https://codeberg.org/forgejo-helm/forgejo-helm
+  - https://github.com/trueforge-org/truecharts/tree/master/charts/stable/gitea
+type: application
+version: 1.0.0
