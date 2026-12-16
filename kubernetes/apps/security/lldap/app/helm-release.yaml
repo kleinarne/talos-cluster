@@ -56,7 +56,9 @@ spec:
         volsync:
           - name: backup
             type: restic
-            credentials: garage
+            # Restore reads the frozen V4 bucket. When re-enabling src after
+            # verification, switch this to garage-v5 so new writes target V5.
+            credentials: garage-v4
             dest:
               enabled: true
             src:
@@ -87,10 +89,10 @@ spec:
                 memory: 512Mi
           recovery:
             method: object_store
-            credentials: garage
+            credentials: garage-v4
           backups:
             enabled: true
-            credentials: garage
+            credentials: garage-v5
             scheduledBackups:
               - name: daily-backup
                 schedule: "0 11 0 * * *"
@@ -98,10 +100,17 @@ spec:
                 immediate: true
                 suspend: true
     credentials:
-      garage:
+      garage-v4:
         type: s3
         url: ${GARAGE_S3_URL}
-        bucket: ${GARAGE_S3_BUCKET}
-        accessKey: ${GARAGE_S3_ACCESSKEY}
-        secretKey: ${GARAGE_S3_SECRETKEY}
-        encrKey: ${GARAGE_S3_ENCRYPTIONKEY}
+        bucket: ${GARAGE_S3_BUCKET_V4}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V4}
+        secretKey: ${GARAGE_S3_SECRETKEY_V4}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V4}
+      garage-v5:
+        type: s3
+        url: ${GARAGE_S3_URL}
+        bucket: ${GARAGE_S3_BUCKET_V5}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V5}
+        secretKey: ${GARAGE_S3_SECRETKEY_V5}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V5}
