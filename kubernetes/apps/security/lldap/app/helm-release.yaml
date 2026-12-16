@@ -54,13 +54,22 @@ spec:
     persistence:
       data:
         volsync:
+          # Restore item: reads the frozen repo in the V4 bucket.
+          # Remove this item entirely once the restore is verified.
           - name: backup
             type: restic
-            # Restore reads the frozen V4 bucket. When re-enabling src after
-            # verification, switch this to garage-v5 so new writes target V5.
             credentials: garage-v4
             dest:
               enabled: true
+            src:
+              enabled: false
+          # Ongoing-write item: fresh repo in the V5 bucket.
+          # Enable src after verification; scheduledBackups likewise.
+          - name: backup-v5
+            type: restic
+            credentials: garage-v5
+            dest:
+              enabled: false
             src:
               enabled: false
               trigger:
