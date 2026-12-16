@@ -1,0 +1,108 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: forgejo
+  namespace: forgejo
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: kubernetes/charts/forgejo
+      sourceRef:
+        kind: GitRepository
+        name: cluster
+  timeout: 20m
+  maxHistory: 3
+  driftDetection:
+    mode: warn
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    config:
+      APP_NAME: "Forgejo: Beyond coding. We forge."
+      RUN_MODE: prod
+    # Stable app.ini secrets restored from v4. MUST match the pre-migration
+    # instance or encrypted DB data / LFS / oauth2 tokens break.
+    configSecrets:
+      SECRET_KEY: ${FORGEJO_SECRET_KEY}
+      INTERNAL_TOKEN: ${FORGEJO_INTERNAL_TOKEN}
+      LFS_JWT_SECRET: ${FORGEJO_LFS_JWT_SECRET}
+      OAUTH2_JWT_SECRET: ${FORGEJO_OAUTH2_JWT_SECRET}
+    admin:
+      existingSecret: forgejo-admin-secret
+    service:
+      ssh:
+        ports:
+          ssh:
+            # Advertised SSH port in clone URLs (LAN/WireGuard only).
+            port: 22
+            targetPort: 2222
+    customConfig:
+      - name: mailer
+        keys:
+          - name: ENABLED
+            value: "true"
+          - name: SMTP_ADDR
+            value: ${SCALEWAY_SERVER}
+          - name: SMTP_PORT
+            value: "465"
+          - name: FROM
+            value: ${SCALEWAY_SENDER_EMAIL}
+          - name: USER
+            value: ${SCALEWAY_USERNAME}
+          - name: PASSWD
+            value: ${SCALEWAY_PASSWORD}
+      - name: service
+        keys:
+          - name: DISABLE_REGISTRATION
+            value: "true"
+    route:
+      main:
+        enabled: true
+        gateway: envoy-external
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - git.${DOMAIN_0}
+    persistence:
+      data:
+        volsync:
+          # Ongoing-write item: fresh repo in the V5 bucket. Enable src after
+          # verification. The RESTORE runs from the frozen v4 repo (custom
+          # path .../<bucket>/forgejo) via the manual runbook in
+          # docs/forgejo-restore/ - not via this chart's volsync integration.
+          - name: backup-v5
+            type: restic
+            credentials: garage-v5
+            dest:
+              enabled: false
+            src:
+              enabled: false
+              trigger:
+                schedule: 21 0 * * *
+    workload:
+      main:
+        podSpec:
+          initContainers:
+            2-configure-forgejo:
+              envFrom:
+                - configMapRef:
+                    name: forgejo-env
+                - secretRef:
+                    name: forgejo-admin-secret
+    credentials:
+      garage-v5:
+        type: s3
+        url: ${GARAGE_S3_URL}
+        bucket: ${GARAGE_S3_BUCKET_V5}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V5}
+        secretKey: ${GARAGE_S3_SECRETKEY_V5}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V5}
