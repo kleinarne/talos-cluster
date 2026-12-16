@@ -6,4 +6,5 @@ resources:
   - networking
   - observability
   - other
+  - security
   - system

@@ -60,22 +60,16 @@ spec:
             dest:
               enabled: true
             src:
-              enabled: true
+              enabled: false
               trigger:
                 schedule: 10 0 * * *
-    ingress:
+    route:
       main:
         enabled: true
-        ingressClassName: internal
-        hosts:
-          - host: lldap.${DOMAIN_0}
-            paths:
-              - path: /
-                pathType: Prefix
-        integrations:
-          certManager:
-            certificateIssuer: domain-0-le-prod
-            enabled: true
+        gateway: envoy-internal
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - lldap.${DOMAIN_0}
     dependencies:
       postgresql:
         enabled: true
@@ -102,7 +96,7 @@ spec:
                 schedule: "0 11 0 * * *"
                 backupOwnerReference: self
                 immediate: true
-                suspend: false
+                suspend: true
     credentials:
       garage:
         type: s3

@@ -4,9 +4,16 @@ metadata:
   name: lldap
   namespace: flux-system
 spec:
-  interval: 10m
-  path: clusters/main/kubernetes/apps/security/lldap/app
+  interval: 1h
+  retryInterval: 10m
+  timeout: 10m
+  path: kubernetes/apps/security/lldap/app
   prune: true
   sourceRef:
     kind: GitRepository
     name: cluster
+  dependsOn:
+    - name: cloudnative-pg
+    - name: plugin-barman-cloud
+    - name: clusterissuer
+    - name: envoy-gateway
