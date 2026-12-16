@@ -1,0 +1,118 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: immich
+  namespace: immich
+spec:
+  interval: 15m
+  chart:
+    spec:
+      chart: immich
+      version: 36.0.0
+      sourceRef:
+        kind: HelmRepository
+        name: truecharts
+        namespace: flux-system
+      interval: 15m
+  timeout: 20m
+  maxHistory: 3
+  driftDetection:
+    mode: warn
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    TZ: Europe/Berlin
+    global:
+      stopAll: false
+    workload:
+      main:
+        podSpec:
+          containers:
+            main:
+              resources:
+                limits:
+                  memory: 4Gi
+    dependencies:
+      valkey:
+        enabled: true
+        persistence:
+          data:
+            size: 2Gi
+      postgresql:
+        enabled: true
+        mode: operator
+        depconfig:
+          password: ${IMMICH_CNPG_PASSWORD}
+        operator:
+          mode: recovery
+          cluster:
+            instances: 1
+            resources:
+              requests:
+                memory: 300Mi
+              limits:
+                memory: 1Gi
+          recovery:
+            method: object_store
+            credentials: garage
+          backups:
+            enabled: true
+            credentials: garage
+            scheduledBackups:
+              - name: daily-backup
+                schedule: "0 20 0 * * *"
+                backupOwnerReference: self
+                immediate: true
+                suspend: false
+    persistence:
+      library:
+        type: nfs
+        server: ${TRUENAS_IP}
+        path: ${IMMICH_NFS_PATH}/library
+      uploads:
+        type: nfs
+        server: ${TRUENAS_IP}
+        path: ${IMMICH_NFS_PATH}/uploads
+      backups:
+        type: nfs
+        server: ${TRUENAS_IP}
+        path: ${IMMICH_NFS_PATH}/backups
+      thumbs:
+        type: nfs
+        server: ${TRUENAS_IP}
+        path: ${IMMICH_NFS_PATH}/thumbs
+      profile:
+        type: nfs
+        server: ${TRUENAS_IP}
+        path: ${IMMICH_NFS_PATH}/profile
+      video:
+        type: nfs
+        server: ${TRUENAS_IP}
+        path: ${IMMICH_NFS_PATH}/video
+    ingress:
+      main:
+        enabled: true
+        ingressClassName: external
+        hosts:
+          - host: immich.${DOMAIN_0}
+        integrations:
+          certManager:
+            certificateIssuer: domain-0-le-prod
+            enabled: true
+    credentials:
+      garage:
+        type: s3
+        url: ${GARAGE_S3_URL}
+        bucket: ${GARAGE_S3_BUCKET}
+        accessKey: ${GARAGE_S3_ACCESSKEY}
+        secretKey: ${GARAGE_S3_SECRETKEY}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY}
