@@ -7,11 +7,13 @@ installer:
   #     officialExtensions:
   #       - siderolabs/iscsi-tools
   #       - siderolabs/qemu-guest-agent
+#       - siderolabs/nonfree-kmod-nvidia
+#       - siderolabs/nvidia-container-toolkit
   #       - siderolabs/util-linux-tools
   # These comments are documentation only. To change the image, register the
   # updated customization with Image Factory and replace the schematic ID below.
   # Existing nodes require an image upgrade; genconfig/apply alone is not enough.
-  image: factory.talos.dev/metal-installer/88d1f7a5c4f1d3aba7df787c448c1d3d008ed29cfb34af53fa0df4336a56040b:${TALOS_VERSION}
+  image: factory.talos.dev/metal-installer/ed325a62b91a66981a716c35ca05f97635786c945d610f9bc710288d765289cc:${TALOS_VERSION}
 provisioning:
   diskSelector:
     # Exclude loop devices and installation media. Refine this to the intended
