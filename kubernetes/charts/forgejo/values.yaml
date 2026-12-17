@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/trueforge-org/truecharts/master/.schemas/values.schema.json
+# yaml-language-server: $schema=./values.schema.json
 image:
   repository: code.forgejo.org/forgejo/forgejo
   tag: 17.0.1-rootless
@@ -30,49 +30,64 @@ signing:
   enabled: true
   gpgHome: /data/git/.gnupg
 admin:
-  # existingSecret must contain keys GITEA_ADMIN_USERNAME and GITEA_ADMIN_PASSWORD.
-  existingSecret: forgejo-admin-secret
-  username: ""
-  password: ""
-  email: ""
+  # existingSecret: forgejo-admin-secret
+  username: giteaadmin
+  password: r8sA8CPHD9!bt6d
+  email: "gitea@local.domain"
   passwordMode: keepUpdated  # Options: initialOnlyNoReset, initialOnlyRequireReset, or keepUpdated
 metrics:
   main:
-    enabled: false
+    enabled: true
     type: "servicemonitor"
     endpoints:
       - port: main
         path: /metrics
 ldap:
   enabled: false
+  # name:
+  # securityProtocol:
+  # host:
+  # port:
+  # userSearchBase:
+  # userFilter:
+  # adminFilter:
+  # emailAttribute:
+  # bindDn:
+  # bindPassword:
+  # usernameAttribute:
+  # sshPublicKeyAttribute:
 oauth:
   enabled: false
+  # name:
+  # provider:
+  # key:
+  # secret:
+  # autoDiscoverUrl:
+  # useCustomUrls:
+  # customAuthUrl:
+  # customTokenUrl:
+  # customProfileUrl:
+  # customEmailUrl:
 config:
   APP_NAME: "Forgejo: Beyond coding. We forge."
-  RUN_MODE: prod
+  RUN_MODE: dev
   ALLOWED_HOST_LIST: "127.0.0.1"
   nodeIP: 127.0.0.1
-# app.ini secrets rendered verbatim into the rendered app.ini.
-# REQUIRED for restore continuity: rotating any of these locks data encrypted
-# in the sqlite DB, invalidates LFS objects, and kills active oauth2 tokens.
-configSecrets:
-  SECRET_KEY: ""
-  INTERNAL_TOKEN: ""
-  LFS_JWT_SECRET: ""
-  OAUTH2_JWT_SECRET: ""
 customConfig: []
 # - name: mailer
 #   keys:
 #     - name: ENABLED
 #       value: "true"
+# Enabled postgres
+# --  memcached dependency settings
 dependencies:
   postgresql:
-    enabled: false
+    enabled: true
     depconfig:
       postgresqlUsername: forgejo
       postgresqlDatabase: forgejo
   memcached:
-    enabled: false
+    enabled: true
 securityContext:
   container:
     runAsUser: 1000

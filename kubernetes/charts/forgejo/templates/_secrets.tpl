@@ -3,15 +3,16 @@
 
 {{ $DOMAIN := .Values.config.nodeIP | quote -}}
 {{ $URL := (printf "http://%s:%v/" .Values.config.nodeIP .Values.service.main.ports.main.port) }}
-{{- if and (.Values.route.main.enabled) (gt (len .Values.route.main.hostnames) 0) -}}
-  {{- $DOMAIN = (index .Values.route.main.hostnames 0) -}}
-  {{- $URL = (printf "https://%s/" (index .Values.route.main.hostnames 0)) -}}
-{{- end -}}
-{{- if .Values.ingress.main.enabled -}}
+{{- $pgHost := (.Values.dependencies.postgresql.depconfig.creds.plainhost | trimAll "\"") -}}
+
+{{- if and (.Values.ingress.main.enabled) (gt (len .Values.ingress.main.hosts) 0) -}}
   {{- $DOMAIN = (index .Values.ingress.main.hosts 0).host -}}
   {{- $URL = (printf "https://%s/" (index .Values.ingress.main.hosts 0).host) -}}
+{{/* Without an ingress, take the host of the primary route, as common worked it out */}}
+{{- else if and (include "tc.v1.common.lib.util.route.primary" $) (ne .Values.chartContext.appHost "127.0.0.1") -}}
+  {{- $DOMAIN = .Values.chartContext.appHost -}}
+  {{- $URL = (printf "%v/" .Values.chartContext.appUrl) -}}
 {{- end -}}
-{{- $pgHost := (.Values.dependencies.postgresql.depconfig.creds.plainhost | trimAll "\"") -}}
 
 secret:
   enabled: true
@@ -21,15 +22,9 @@ secret:
       RUN_MODE = {{ .Values.config.RUN_MODE }}
 
       [cache]
-      {{- if .Values.dependencies.memcached.enabled }}
       ADAPTER = memcache
       ENABLED = true
       HOST = {{ printf "%v-memcached-main:11211" (include "tc.v1.common.lib.chart.names.fullname" $) }}
-      {{- else }}
-      ADAPTER = memory
-      ENABLED = true
-      HOST =
-      {{- end }}
       {{- range $catindex, $catvalue := .Values.customConfig }}
       {{- if eq $catvalue.name "cache" }}
       {{- range $index, $value := $catvalue.keys }}
@@ -39,16 +34,11 @@ secret:
       {{- end }}
 
       [database]
-      {{- if .Values.dependencies.postgresql.enabled }}
       DB_TYPE = postgres
       HOST = {{ printf "%v:5432" $pgHost }}
       NAME = {{ .Values.dependencies.postgresql.depconfig.postgresqlDatabase }}
       PASSWD = {{ .Values.dependencies.postgresql.depconfig.creds.postgresqlPassword | trimAll "\"" }}
       USER = {{ .Values.dependencies.postgresql.depconfig.postgresqlUsername }}
-      {{- else }}
-      DB_TYPE = sqlite3
-      PATH = /data/forgejo.db
-      {{- end }}
       {{- range $catindex, $catvalue := .Values.customConfig }}
       {{- if eq $catvalue.name "database" }}
       {{- range $index, $value := $catvalue.keys }}
@@ -80,12 +70,6 @@ secret:
       [security]
       INSTALL_LOCK = true
       ALLOWED_HOST_LIST = {{ .Values.config.ALLOWED_HOST_LIST }}
-      {{- if .Values.configSecrets.SECRET_KEY }}
-      SECRET_KEY = {{ .Values.configSecrets.SECRET_KEY }}
-      {{- end }}
-      {{- if .Values.configSecrets.INTERNAL_TOKEN }}
-      INTERNAL_TOKEN = {{ .Values.configSecrets.INTERNAL_TOKEN }}
-      {{- end }}
       {{- range $catindex, $catvalue := .Values.customConfig }}
       {{- if eq $catvalue.name "security" }}
       {{- range $index, $value := $catvalue.keys }}
@@ -105,9 +89,6 @@ secret:
       SSH_LISTEN_PORT = {{ .Values.service.ssh.ports.ssh.targetPort }}
       SSH_PORT = {{ .Values.service.ssh.ports.ssh.port }}
       START_SSH_SERVER = true
-      {{- if .Values.configSecrets.LFS_JWT_SECRET }}
-      LFS_JWT_SECRET = {{ .Values.configSecrets.LFS_JWT_SECRET }}
-      {{- end }}
       {{- range $catindex, $catvalue := .Values.customConfig }}
       {{- if eq $catvalue.name "server" }}
       {{- range $index, $value := $catvalue.keys }}
@@ -116,17 +97,8 @@ secret:
       {{- end }}
       {{- end }}
 
-      [oauth2]
-      {{- if .Values.configSecrets.OAUTH2_JWT_SECRET }}
-      JWT_SECRET = {{ .Values.configSecrets.OAUTH2_JWT_SECRET }}
-      {{- end }}
-
-      [session]
-      PROVIDER = memory
-      PROVIDER_CONFIG =
-
       {{- range $catindex, $catvalue := .Values.customConfig }}
-      {{- if not ( or ( eq $catvalue.name "server" ) ( eq $catvalue.name "security" ) ( eq $catvalue.name "repository" ) ( eq $catvalue.name "metrics" ) ( eq $catvalue.name "database" ) ( eq $catvalue.name "cache" ) ( eq $catvalue.name "session" ) ( eq $catvalue.name "oauth2" ) ) }}
+      {{- if not ( or ( eq $catvalue.name "server" ) ( eq $catvalue.name "server" ) ( eq $catvalue.name "security" ) ( eq $catvalue.name "repository" ) ( eq $catvalue.name "metrics" ) ( eq $catvalue.name "database" ) ( eq $catvalue.name "cache" ) ) }}
       [{{ $catvalue.name }}]
       {{- range $index, $value := $catvalue.keys }}
       {{ $value.name }} = {{ $value.value }}
@@ -142,6 +114,14 @@ init:
 
       set -euo pipefail
 
+      {{- if .Values.initPreScript }}
+      # BEGIN: initPreScript
+      {{- with .Values.initPreScript -}}
+      {{ . | nindent 4}}
+      {{- end -}}
+      # END: initPreScript
+      {{- end }}
+
       set -x
 
       mkdir -p /data/git/.ssh
@@ -155,23 +135,24 @@ init:
 
       # Copy config file to writable volume
       cp /etc/gitea/conf/app.ini /data/gitea/conf/app.ini
-      chown -Rf {{ .Values.securityContext.container.runAsUser }}:{{ .Values.securityContext.pod.fsGroup }} "/data"
+      chown -Rf {{ .Values.securityContext.container.runAsUser }}:{{ .Values.securityContext.pod.fsGroup }}  "/data"
       chmod a+rwx /data/gitea/conf/app.ini
 
       # Patch dockercontainer for dynamic users
-      chown -Rf {{ .Values.securityContext.container.runAsUser }}:{{ .Values.securityContext.pod.fsGroup }} "/var/lib/gitea"
+      chown -Rf {{ .Values.securityContext.container.runAsUser }}:{{ .Values.securityContext.pod.fsGroup }}  "/var/lib/gitea"
 
     configure_forgejo.sh: |-
       #!/usr/bin/env bash
 
       set -euo pipefail
 
-      {{- if .Values.dependencies.postgresql.enabled }}
+
+      # Connection retry inspired by https://gist.github.com/dublx/e99ea94858c07d2ca6de
       function test_db_connection() {
         local RETRY=0
         local MAX=30
 
-        echo 'Wait for database to become available...'
+        echo 'Wait for database to become avialable...'
         until [ "${RETRY}" -ge "${MAX}" ]; do
           nc -vz -w2 {{ $pgHost }} 5432 && break
           RETRY=$[${RETRY}+1]
@@ -185,7 +166,7 @@ init:
       }
 
       test_db_connection
-      {{- end }}
+
 
       echo '==== BEGIN FORGEJO MIGRATION ===='
 
@@ -250,6 +231,9 @@ init:
 
       echo '==== END FORGEJO CONFIGURATION ===='
 
+{{- end -}}
+
+{{/* Settings for LDAP authentication (TC gitea references these without defining them; kept here) */}}
 {{- define "forgejo.ldap_settings" -}}
 --name {{ .Values.ldap.name | quote }}
 --security-protocol {{ .Values.ldap.securityProtocol | quote }}
@@ -271,6 +255,7 @@ init:
 {{- end }}
 {{- end }}
 
+{{/* Settings for OAuth authentication */}}
 {{- define "forgejo.oauth_settings" -}}
 --name {{ .Values.oauth.name | quote }}
 --provider {{ .Values.oauth.provider | quote }}
@@ -295,5 +280,3 @@ init:
 --custom-email-url {{ .Values.oauth.customEmailUrl | quote }}
 {{- end }}
 {{- end }}
-
-{{- end -}}

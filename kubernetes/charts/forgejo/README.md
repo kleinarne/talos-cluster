@@ -1,37 +1,55 @@
-# forgejo (custom, TC-pattern)
+# forgejo (TrueCharts gitea-chart parity)
 
-Custom chart for the v5 cluster, modeled structurally on the TrueCharts
-gitea chart (charts/stable/gitea), adapted for Forgejo. Published to the
-Garage OCI registry by the publish-charts pipeline and consumed via
-kubernetes/repositories/oci/forgejo.yaml, like every other OCI chart in
-this repo. Do NOT vendor dependencies here: the pipeline runs
-`helm dep build` before packaging, and it bumps the chart patch version
-on every change so tags stay immutable.
+Forgejo chart for the v5 cluster, kept byte-close to the TrueCharts
+gitea chart (charts/stable/gitea, common-2026 / common 32.x). The goal
+is that anything TrueCharts does to their charts (common migrations,
+automated tooling, schema changes) applies to this chart the same way,
+and that the chart would be accepted upstream if submitted.
 
-## Deviations from the TC gitea chart (all deliberate, see migration notes)
+## Design
 
-- Image and CLI: `code.forgejo.org/forgejo/forgejo:<tag>-rootless`, scripts
-  call the `forgejo` CLI. Container env keeps the `GITEA_*` naming: forgejo
-  images honor them for compatibility and the rootless entrypoint expects
-  them.
-- Defaults to sqlite3 (`PATH = /data/forgejo.db`, the forgejo rootless
-  default) and memory cache/session. Postgres/memcached dependencies remain
-  available (`dependencies.postgresql/.memcached`) but are disabled.
-- `configSecrets` renders SECRET_KEY / INTERNAL_TOKEN / LFS_JWT_SECRET /
-  oauth2 JWT_SECRET verbatim into app.ini. The TC gitea chart does not manage
-  these; we must, because a restore from v4 requires stable values
-  (rotating them locks DB-encrypted data, LFS, and oauth2 tokens).
-- `admin.existingSecret` is the primary admin mechanism; the secret must
-  contain `GITEA_ADMIN_USERNAME` / `GITEA_ADMIN_PASSWORD` and is consumed
-  by the 2-configure-forgejo init container. `passwordMode: keepUpdated`
-  re-syncs the password every boot.
+- Structurally identical to the TC gitea chart: common dependency from
+  oci://oci.trueforge.org/truecharts, postgres + memcached enabled by
+  default, metrics ServiceMonitor enabled, admin credentials rendered
+  through the forgejo-env configmap, chartContext-based route handling.
+- Only forgejo-necessary renames: `forgejo` CLI in the init scripts,
+  forgejo image, `2-configure-forgejo` container, `forgejo.*` defines.
+- No chart-specific secret management: forgejo owns SECRET_KEY,
+  INTERNAL_TOKEN, LFS_JWT_SECRET and the oauth2 JWT secret. To pin them
+  (e.g. during a v4 data migration), use `customConfig`, the
+  TrueCharts mechanism for arbitrary app.ini sections/keys:
 
-## Verification on first apply
+```yaml
+customConfig:
+  - name: security
+    keys:
+      - name: SECRET_KEY
+        value: "<from the old app.ini>"
+  - name: oauth2
+    keys:
+      - name: JWT_SECRET
+        value: "<from the old app.ini>"
+```
 
-- init containers complete (forgejo image ships bash/nc; scripts come from
-  the chart secret mounted at /usr/sbin)
-- app.ini at /data/gitea/conf/app.ini contains the four stable secrets
-- `forgejo doctor check` clean after restore
+- The ldap/oauth helper defines are kept although TC gitea currently
+  references them without defining them (latent upstream bug).
+
+## Repo integration
+
+Published to the Garage OCI registry by the publish-charts pipeline and
+consumed via kubernetes/repositories/oci/forgejo.yaml, like every other
+OCI chart in this repo. Do NOT vendor dependencies here: the pipeline
+runs `helm dep build` before packaging and bumps the chart patch
+version on every change so tags stay immutable.
+
+## Parity TODO (before any actual submission)
+
+- Image tag needs digest pinning (17.0.1-rootless@sha256:...) like TC
+  charts do.
+- icon.webp (150x150) and icon-small.webp (32x32) must be added to the
+  chart root; Chart.yaml icon points at the upstream logo meanwhile.
+- Port 10037 is gitea's port. TrueCharts requires unique ports across
+  their repo; pick an unused one before submitting.
 
 ## Open items
 
