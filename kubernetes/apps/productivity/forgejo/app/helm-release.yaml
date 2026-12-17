@@ -28,13 +28,6 @@ spec:
     config:
       APP_NAME: "Forgejo: Beyond coding. We forge."
       RUN_MODE: prod
-    # Stable app.ini secrets restored from v4. MUST match the pre-migration
-    # instance or encrypted DB data / LFS / oauth2 tokens break.
-    configSecrets:
-      SECRET_KEY: ${FORGEJO_SECRET_KEY}
-      INTERNAL_TOKEN: ${FORGEJO_INTERNAL_TOKEN}
-      LFS_JWT_SECRET: ${FORGEJO_LFS_JWT_SECRET}
-      OAUTH2_JWT_SECRET: ${FORGEJO_OAUTH2_JWT_SECRET}
     admin:
       existingSecret: forgejo-admin-secret
     service:
@@ -45,6 +38,24 @@ spec:
             port: 22
             targetPort: 2222
     customConfig:
+      # Stable app.ini secrets restored from v4, pinned via customConfig
+      # (the TrueCharts mechanism for arbitrary app.ini sections/keys).
+      # MUST match the pre-migration instance or encrypted DB data / LFS /
+      # oauth2 tokens break.
+      - name: security
+        keys:
+          - name: SECRET_KEY
+            value: ${FORGEJO_SECRET_KEY}
+          - name: INTERNAL_TOKEN
+            value: ${FORGEJO_INTERNAL_TOKEN}
+      - name: server
+        keys:
+          - name: LFS_JWT_SECRET
+            value: ${FORGEJO_LFS_JWT_SECRET}
+      - name: oauth2
+        keys:
+          - name: JWT_SECRET
+            value: ${FORGEJO_OAUTH2_JWT_SECRET}
       - name: mailer
         keys:
           - name: ENABLED
@@ -74,7 +85,8 @@ spec:
       data:
         volsync:
           # Ongoing-write item: fresh repo in the V5 bucket. Enable src after
-          # verification. The RESTORE runs from the frozen v4 repo (custom
+          # verification. The RESTORE runs from the frozen v4 repo (cu
+stom
           # path .../<bucket>/forgejo) via the manual runbook in
           # docs/forgejo-restore/ - not via this chart's volsync integration.
           - name: backup-v5
