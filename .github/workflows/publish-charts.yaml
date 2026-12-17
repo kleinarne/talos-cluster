@@ -1,0 +1,97 @@
+name: Publish custom charts to Garage OCI
+
+# Steady-state chart loop:
+#   1. A merge touching kubernetes/charts/** runs this workflow.
+#   2. Each changed chart gets its patch version bumped, dependencies
+#      resolved (helm dep build), packaged, and pushed to the Garage OCI
+#      registry under the new immutable tag.
+#   3. The same commit updates the matching OCIRepository tag, so Flux
+#      picks the new chart version up on its next reconciliation.
+# Renovate closes the outer loop: its PRs bump the common dependency in
+# Chart.yaml; merging them re-enters this pipeline automatically.
+#
+# Required repository secrets:
+#   GARAGE_OCI_REGISTRY  - Garage host, e.g. garage.example.com
+#   GARAGE_OCI_BUCKET    - the OCI charts bucket name
+#   GARAGE_OCI_USER      - Garage access key with write access to the bucket
+#   GARAGE_OCI_PASSWORD  - matching secret key
+on:
+  push:
+    branches: [main]
+    paths:
+      - "kubernetes/charts/**"
+      - ".github/workflows/publish-charts.yaml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-charts
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Collect changed charts
+        id: charts
+        run: |
+          changed=$(git diff --name-only HEAD~1 HEAD -- kubernetes/charts/             | grep -oP '^kubernetes/charts/[^/]+(?=/)' | sort -u)
+          if [ -z "$changed" ]; then
+            echo "No chart directories changed; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            for c in $changed; do echo "${c#kubernetes/charts/}"; done
+          } > /tmp/changed-charts
+
+      - uses: azure/setup-helm@v4
+        if: steps.charts.outputs.skip != 'true'
+
+      - name: Login to Garage OCI
+        if: steps.charts.outputs.skip != 'true'
+        run: |
+          echo "${{ secrets.GARAGE_OCI_PASSWORD }}" \
+            | helm registry login "${{ secrets.GARAGE_OCI_REGISTRY }}" \
+              -u "${{ secrets.GARAGE_OCI_USER }}" --password-stdin
+
+      - name: Bump, build, package, push
+        if: steps.charts.outputs.skip != 'true'
+        run: |
+          set -eu
+          tags=()
+          while read -r chart; do
+            dir="kubernetes/charts/$chart"
+            old=$(awk '/^version:/{print $2; exit}' "$dir/Chart.yaml")
+            IFS='.' read -r maj min pat <<< "$old"
+            new="$maj.$min.$((pat + 1))"
+            sed -i "s/^version: $old/version: $new/" "$dir/Chart.yaml"
+            echo "$chart: $old -> $new"
+
+            helm dep build "$dir"
+            mkdir -p dist
+            helm package "$dir" -d dist
+            helm push "dist/$chart-$new.tgz" \
+              "oci://${{ secrets.GARAGE_OCI_REGISTRY }}/${{ secrets.GARAGE_OCI_BUCKET }}"
+
+            tags+=("$chart=$new")
+          done < /tmp/changed-charts
+          printf '%s\n' "${tags[@]}" > /tmp/tags
+
+      - name: Commit version + OCIRepository bumps
+        if: steps.charts.outputs.skip != 'true'
+        run: |
+          git config user.name "chart-publisher[bot]"
+          git config user.email "chart-publisher@users.noreply.github.com"
+          msgs=()
+          while IFS='=' read -r chart new; do
+            sed -i "s/    tag: .*/    tag: $new/" "kubernetes/repositories/oci/$chart.yaml"
+            msgs+=("feat(flux): update chart $chart to $new")
+          done < /tmp/tags
+          git add kubernetes/charts kubernetes/repositories/oci
+          git commit -m "${msgs[0]} [skip ci]"
+          git push

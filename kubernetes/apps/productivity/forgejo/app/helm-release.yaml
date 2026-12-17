@@ -6,12 +6,10 @@ metadata:
   namespace: forgejo
 spec:
   interval: 1h
-  chart:
-    spec:
-      chart: kubernetes/charts/forgejo
-      sourceRef:
-        kind: GitRepository
-        name: cluster
+  chartRef:
+    kind: OCIRepository
+    name: forgejo
+    namespace: flux-system
   timeout: 20m
   maxHistory: 3
   driftDetection:

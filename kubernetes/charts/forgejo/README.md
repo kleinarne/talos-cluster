@@ -1,9 +1,12 @@
 # forgejo (custom, TC-pattern)
 
 Custom chart for the v5 cluster, modeled structurally on the TrueCharts
-gitea chart (charts/stable/gitea), adapted for Forgejo per the decision
-recorded in the v5 migration: all charts follow TrueCharts chart
-development guidelines.
+gitea chart (charts/stable/gitea), adapted for Forgejo. Published to the
+Garage OCI registry by the publish-charts pipeline and consumed via
+kubernetes/repositories/oci/forgejo.yaml, like every other OCI chart in
+this repo. Do NOT vendor dependencies here: the pipeline runs
+`helm dep build` before packaging, and it bumps the chart patch version
+on every change so tags stay immutable.
 
 ## Deviations from the TC gitea chart (all deliberate, see migration notes)
 
@@ -23,20 +26,15 @@ development guidelines.
   by the 2-configure-forgejo init container. `passwordMode: keepUpdated`
   re-syncs the password every boot.
 
-## Build requirement (important)
-
-The chart depends on the TC `common` library. Flux does not resolve chart
-dependencies for GitRepository-sourced charts, so the dependency must be
-vendored before Flux can render it:
-
-    helm dep build kubernetes/charts/forgejo
-
-and the resulting `kubernetes/charts/forgejo/charts/common-32.15.0.tgz`
-committed. Re-run after bumping the dependency version in Chart.yaml.
-
 ## Verification on first apply
 
 - init containers complete (forgejo image ships bash/nc; scripts come from
   the chart secret mounted at /usr/sbin)
 - app.ini at /data/gitea/conf/app.ini contains the four stable secrets
 - `forgejo doctor check` clean after restore
+
+## Open items
+
+- External SSH access: envoy TCPRoute on envoy-external for port 22.
+- Broker in-cluster TLS path: internal route for the git. hostname on
+  envoy-internal (replaces v4's internal-ingress hairpin workaround).
