@@ -41,17 +41,10 @@ spec:
             enabled: true
             port: 10443
             protocol: https
-    ingress:
+    route:
       main:
         enabled: true
-        ingressClassName: internal
-        annotations:
-          nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
-        integrations:
-#          nginx:
-#            enabled: true
-          certManager:
-            enabled: true
-            certificateIssuer: domain-0-le-prod
-        hosts:
-          - host: salpica.${DOMAIN_0}
+        gateway: envoy-internal
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - salpica.${DOMAIN_0}
