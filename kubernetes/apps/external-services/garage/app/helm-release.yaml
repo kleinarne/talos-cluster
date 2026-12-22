@@ -40,14 +40,10 @@ spec:
           main:
             enabled: true
             port: 3904
-    ingress:
+    route:
       main:
         enabled: true
-        ingressClassName: internal
-        annotations:
-        integrations:
-          certManager:
-            enabled: true
-            certificateIssuer: domain-0-le-prod
-        hosts:
-          - host: garage.${DOMAIN_0}
+        gateway: envoy-internal
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - garage.${DOMAIN_0}
