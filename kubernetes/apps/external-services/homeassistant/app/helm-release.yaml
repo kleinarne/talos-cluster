@@ -41,13 +41,10 @@ spec:
             enabled: true
             port: 8123
             protocol: http
-    ingress:
+    route:
       main:
         enabled: true
-        ingressClassName: external
-        integrations:
-          certManager:
-            enabled: true
-            certificateIssuer: domain-0-le-prod
-        hosts:
-          - host: homeassistant.${DOMAIN_0}
+        gateway: envoy-external
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - homeassistant.${DOMAIN_0}
