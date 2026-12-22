@@ -41,17 +41,10 @@ spec:
             enabled: true
             port: 10443
             protocol: https
-    ingress:
+    route:
       main:
         enabled: true
-        ingressClassName: external
-        annotations:
-          nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
-        integrations:
-#          nginx:
-#            enabled: true
-          certManager:
-            enabled: true
-            certificateIssuer: domain-0-le-prod
-        hosts:
-          - host: pegasus.${DOMAIN_0}
+        gateway: envoy-external
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - pegasus.${DOMAIN_0}
