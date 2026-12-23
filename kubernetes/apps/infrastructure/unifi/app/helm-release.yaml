@@ -43,13 +43,24 @@ spec:
 #              enabled: true
 #            src:
 #              enabled: false
+          # Restore item: reads the frozen repo in the V4 bucket.
+          # Remove this item entirely once the restore is verified.
           - name: backup
             type: restic
-            credentials: garage
+            credentials: garage-v4
             dest:
               enabled: true
             src:
-              enabled: true
+              enabled: false
+          # Ongoing-write item: fresh repo in the V5 bucket.
+          # Enable src after verification.
+          - name: backup-v5
+            type: restic
+            credentials: garage-v5
+            dest:
+              enabled: false
+            src:
+              enabled: false
               trigger:
                 schedule: 7 0 * * *
     service:
@@ -77,26 +88,27 @@ spec:
         integrations:
           metallb:
             enabled: true
-    ingress:
+    route:
       main:
         enabled: true
-        ingressClassName: internal
-        annotations:
-          nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
-        hosts:
-          - host: unifi.${DOMAIN_0}
-        integrations:
-          certManager:
-            certificateIssuer: domain-0-le-prod
-            enabled: true
-    credentials:
-      garage:
+        gateway: envoy-internal
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - unifi.${DOMAIN_0}    credentials:
+      garage-v4:
         type: s3
         url: ${GARAGE_S3_URL}
-        bucket: ${GARAGE_S3_BUCKET}
-        accessKey: ${GARAGE_S3_ACCESSKEY}
-        secretKey: ${GARAGE_S3_SECRETKEY}
-        encrKey: ${GARAGE_S3_ENCRYPTIONKEY}
+        bucket: ${GARAGE_S3_BUCKET_V4}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V4}
+        secretKey: ${GARAGE_S3_SECRETKEY_V4}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V4}
+      garage-v5:
+        type: s3
+        url: ${GARAGE_S3_URL}
+        bucket: ${GARAGE_S3_BUCKET_V5}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V5}
+        secretKey: ${GARAGE_S3_SECRETKEY_V5}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V5}
 #      garage-recovery:
 #        type: s3
 #        url: ${GARAGE_S3_URL}
