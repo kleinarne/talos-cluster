@@ -41,15 +41,10 @@ spec:
             enabled: true
             port: 443
             protocol: https
-    ingress:
+    route:
       main:
         enabled: true
-        ingressClassName: internal
-                annotations:
-          nginx.ingress.kubernetes.io/backend-protocol: "HTTPS"
-        integrations:
-          certManager:
-            enabled: true
-            certificateIssuer: domain-0-le-prod
-        hosts:
-          - host: HOSTes-timberwolf
+        gateway: envoy-internal
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - timberwolf.${DOMAIN_0}
