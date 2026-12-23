@@ -11,8 +11,8 @@ spec:
     - ReadWriteMany
   persistentVolumeReclaimPolicy: Retain
   nfs:
-    server: \${TRUENAS_IP}
-    path: \${MEDIA_NFS_PATH}
+    server: ${TRUENAS_IP}
+    path: ${MEDIA_NFS_PATH}
   mountOptions:
     - nfsvers=4
     - tcp
