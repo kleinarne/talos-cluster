@@ -1,0 +1,18 @@
+# UniFi's Jetty web UI only speaks TLS (self-signed) and its UI uses websockets:
+# plaintext forwarding after edge termination gets Jetty's "This combination of
+# host and port requires TLS", h2 hangs the websockets. Same pattern as the
+# external-services facades, fqdn variant for an in-cluster service.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: unifi
+  namespace: unifi
+spec:
+  endpoints:
+    - fqdn:
+        hostname: unifi.unifi.svc.cluster.local
+        port: 8443
+  tls:
+    insecureSkipVerify: true
+    alpnProtocols:
+      - http/1.1

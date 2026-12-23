@@ -95,6 +95,12 @@ spec:
         gatewayNamespace: envoy-gateway
         hostnames:
           - unifi.${DOMAIN_0}
+        rules:
+          - backendRefs:
+              - group: gateway.envoyproxy.io
+                kind: Backend
+                name: unifi
+                port: 8443
     credentials:
       garage-v4:
         type: s3
