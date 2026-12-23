@@ -1,0 +1,18 @@
+# Timberwolf (bus gateway) serves HTTPS with its own, likely self-signed
+# certificate; the Backend API carries no CA validation, so this skips
+# verification while keeping the hop TLS-encrypted. http/1.1 ALPN is forced for
+# compatibility with the embedded web server.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: es-timberwolf
+  namespace: external-services
+spec:
+  endpoints:
+    - ip:
+        address: ${TIMBERWOLF_IP}
+        port: 443
+  tls:
+    insecureSkipVerify: true
+    alpnProtocols:
+      - http/1.1
