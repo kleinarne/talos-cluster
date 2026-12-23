@@ -9,7 +9,7 @@ spec:
   chart:
     spec:
       chart: external-service
-      version: 19.0.1
+      version: 19.3.1
       sourceRef:
         kind: HelmRepository
         name: truecharts
@@ -48,3 +48,9 @@ spec:
         gatewayNamespace: envoy-gateway
         hostnames:
           - salpica.${DOMAIN_0}
+        rules:
+          - backendRefs:
+              - group: gateway.envoyproxy.io
+                kind: Backend
+                name: es-salpica
+                port: 10443

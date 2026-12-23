@@ -1,0 +1,18 @@
+# TrueNAS serves HTTPS; the Backend API carries no CA validation, so this skips
+# verification while keeping the hop TLS-encrypted (salpica is reached over the
+# site-to-site VPN). http/1.1 ALPN is mandatory: the TrueNAS UI websocket only
+# upgrades over HTTP/1.1, h2 hangs the UI.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: es-salpica
+  namespace: external-services
+spec:
+  endpoints:
+    - ip:
+        address: ${SALPICA_IP}
+        port: 10443
+  tls:
+    insecureSkipVerify: true
+    alpnProtocols:
+      - http/1.1
