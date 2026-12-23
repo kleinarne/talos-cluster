@@ -1,0 +1,38 @@
+---
+# yaml-language-server: $schema=https://k8s-schemas.home-operations.com/core/configmap_v1.json
+# CONFIG-CHANGE RUNBOOK: authelia mounts this file via subPath — pods do NOT pick up
+# changes automatically, flux stays green, and drift detection sees nothing. After
+# merging a change here, always run:
+#   kubectl -n authelia rollout restart deploy/authelia
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authelia-configfile
+  namespace: authelia
+data:
+  configuration.yaml: |
+    session:
+      cookies:
+        - domain: ${DOMAIN_0}
+          authelia_url: https://auth.${DOMAIN_0}
+    authentication_backend:
+      ldap:
+        implementation: lldap
+        address: ldap://lldap-ldap.lldap.svc.cluster.local:3890
+        base_dn: dc=${AUTHELIA_DC},dc=${AUTHELIA_DN}
+        user: uid=manager,ou=people,dc=${AUTHELIA_DC},dc=${AUTHELIA_DN}
+        password: ${AUTHELIA_LDAP_BIND_PASSWORD}
+    notifier:
+      smtp:
+        address: smtp://${SCALEWAY_SERVER}:587
+        username: ${SCALEWAY_USERNAME}
+        password: ${SCALEWAY_PASSWORD}
+        sender: ${SCALEWAY_SENDER_EMAIL}
+        tls:
+          server_name: ${SCALEWAY_SERVER}
+          minimum_version: TLS1.2
+    access_control:
+      default_policy: deny
+      rules:
+        - domain: '*.${DOMAIN_0}'
+          policy: two_factor
