@@ -10,3 +10,4 @@ resources:
   - infrastructure
   - productivity
   - security
+  - external-services
