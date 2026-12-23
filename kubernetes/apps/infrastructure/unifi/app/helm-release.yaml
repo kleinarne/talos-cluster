@@ -1,0 +1,118 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: unifi
+  namespace: unifi
+spec:
+  interval: 15m
+  chart:
+    spec:
+      chart: unifi
+      version: 28.0.0
+      sourceRef:
+        kind: HelmRepository
+        name: truecharts
+        namespace: flux-system
+      interval: 15m
+  timeout: 20m
+  maxHistory: 3
+  driftDetection:
+    mode: warn
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    TZ: Europe/Berlin
+    global:
+      stopAll: false
+    persistence:
+      data:
+        volsync:
+#          - name: backup
+#            type: restic
+#            credentials: garage-recovery
+#            dest:
+#              enabled: true
+#            src:
+#              enabled: false
+          # Restore item: reads the frozen repo in the V4 bucket.
+          # Remove this item entirely once the restore is verified.
+          - name: backup
+            type: restic
+            credentials: garage-v4
+            dest:
+              enabled: true
+            src:
+              enabled: false
+          # Ongoing-write item: fresh repo in the V5 bucket.
+          # Enable src after verification.
+          - name: backup-v5
+            type: restic
+            credentials: garage-v5
+            dest:
+              enabled: false
+            src:
+              enabled: false
+              trigger:
+                schedule: 7 0 * * *
+    service:
+      comm:
+        type: LoadBalancer
+        loadBalancerIP: ${UNIFI_IP}
+        integrations:
+          metallb:
+            enabled: true
+      stun:
+        type: LoadBalancer
+        loadBalancerIP: ${UNIFI_IP}
+        integrations:
+          metallb:
+            enabled: true
+      speedtest:
+        type: LoadBalancer
+        loadBalancerIP: ${UNIFI_IP}
+        integrations:
+          metallb:
+            enabled: true
+      guestportal:
+        type: LoadBalancer
+        loadBalancerIP: ${UNIFI_IP}
+        integrations:
+          metallb:
+            enabled: true
+    route:
+      main:
+        enabled: true
+        gateway: envoy-internal
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - unifi.${DOMAIN_0}    credentials:
+      garage-v4:
+        type: s3
+        url: ${GARAGE_S3_URL}
+        bucket: ${GARAGE_S3_BUCKET_V4}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V4}
+        secretKey: ${GARAGE_S3_SECRETKEY_V4}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V4}
+      garage-v5:
+        type: s3
+        url: ${GARAGE_S3_URL}
+        bucket: ${GARAGE_S3_BUCKET_V5}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V5}
+        secretKey: ${GARAGE_S3_SECRETKEY_V5}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V5}
+#      garage-recovery:
+#        type: s3
+#        url: ${GARAGE_S3_URL}
+#        bucket: ${GARAGE_S3_BUCKET}-redir
+#        accessKey: ${GARAGE_RECOVERY_S3_ACCESSKEY}
+#        secretKey: ${GARAGE_RECOVERY_S3_SECRETKEY}
+#        encrKey: ${GARAGE_S3_ENCRYPTIONKEY}
