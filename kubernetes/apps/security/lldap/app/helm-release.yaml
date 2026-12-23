@@ -1,0 +1,125 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: lldap
+  namespace: lldap
+spec:
+  interval: 15m
+  chart:
+    spec:
+      chart: lldap
+      version: 11.0.0
+      sourceRef:
+        kind: HelmRepository
+        name: truecharts
+        namespace: flux-system
+      interval: 15m
+  timeout: 20m
+  maxHistory: 3
+  driftDetection:
+    mode: warn
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    TZ: Europe/Berlin
+    global:
+      stopAll: false
+    workload:
+      main:
+        podSpec:
+          containers:
+            main:
+              env:
+                LLDAP_LDAP_BASE_DN: dc=arneklein,dc=net
+                LLDAP_LDAP_USER_DN: admin
+                LLDAP_LDAP_USER_EMAIL: ${DOMAIN_0_EMAIL}
+                LLDAP_LDAP_USER_PASS: ${LLDAP_PASS}
+                LLDAP_JWT_SECRET: ${LLDAP_JWT}
+                LLDAP_SMTP_OPTIONS__ENABLE_PASSWORD_RESET: true
+                LLDAP_SMTP_OPTIONS__SERVER: ${SCALEWAY_SERVER}
+                LLDAP_SMTP_OPTIONS__SMTP_ENCRYPTION: "STARTTLS"
+                LLDAP_SMTP_OPTIONS__USER: ${SCALEWAY_USERNAME}
+                LLDAP_SMTP_OPTIONS__PASSWORD: ${SCALEWAY_PASSWORD}
+                LLDAP_SMTP_OPTIONS__FROM: "LLDAP Admin <${SCALEWAY_SENDER_EMAIL}>"
+                LLDAP_SMTP_OPTIONS__REPLY_TO: "Do not reply <${SCALEWAY_SENDER_EMAIL}>"
+    persistence:
+      data:
+        volsync:
+          # Restore item: reads the frozen repo in the V4 bucket.
+          # Remove this item entirely once the restore is verified.
+          - name: backup
+            type: restic
+            credentials: garage-v4
+            dest:
+              enabled: true
+            src:
+              enabled: false
+          # Ongoing-write item: fresh repo in the V5 bucket.
+          # Enable src after verification; scheduledBackups likewise.
+          - name: backup-v5
+            type: restic
+            credentials: garage-v5
+            dest:
+              enabled: false
+            src:
+              enabled: false
+              trigger:
+                schedule: 10 0 * * *
+    route:
+      main:
+        enabled: true
+        gateway: envoy-internal
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - lldap.${DOMAIN_0}
+    dependencies:
+      postgresql:
+        enabled: true
+        mode: operator
+        depconfig:
+          password: ${LLDAP_CNPG_PASSWORD}
+        operator:
+          mode: recovery
+          cluster:
+            instances: 1
+            resources:
+              requests:
+                memory: 128Mi
+              limits:
+                memory: 512Mi
+          recovery:
+            method: object_store
+            credentials: garage-v4
+          backups:
+            enabled: true
+            credentials: garage-v5
+            scheduledBackups:
+              - name: daily-backup
+                schedule: "0 11 0 * * *"
+                backupOwnerReference: self
+                immediate: true
+                suspend: true
+    credentials:
+      garage-v4:
+        type: s3
+        url: ${GARAGE_S3_URL}
+        bucket: ${GARAGE_S3_BUCKET_V4}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V4}
+        secretKey: ${GARAGE_S3_SECRETKEY_V4}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V4}
+      garage-v5:
+        type: s3
+        url: ${GARAGE_S3_URL}
+        bucket: ${GARAGE_S3_BUCKET_V5}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V5}
+        secretKey: ${GARAGE_S3_SECRETKEY_V5}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V5}
