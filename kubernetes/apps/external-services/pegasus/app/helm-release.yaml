@@ -36,11 +36,12 @@ spec:
         enabled: true
         type: ExternalIP
         externalIP: ${TRUENAS_IP}
+        appProtocol: https
         ports:
           main:
             enabled: true
             port: 10443
-            protocol: https
+            protocol: HTTPS
     route:
       main:
         enabled: true
