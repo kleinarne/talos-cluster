@@ -7,9 +7,9 @@
 # Repos are mirror-pushed from a scratch restic restore into this instance;
 # users, SSH keys and PATs (broker vault-sync) are re-created manually.
 #
-# Open: SSH clone exposure. v4 proxied TCP 22 via nginx-external; on v5 this needs
-# a Gateway TCPRoute or a LoadBalancer ssh service (LAN/WireGuard only). Until
-# decided, ssh stays ClusterIP and clone URLs advertise the web route.
+# SSH: Envoy accepts TCP/22 on envoy-external and forwards it to the chart's
+# ssh Service on 2222. Only the advertised port changes; the rootless container
+# keeps listening on the unprivileged Service port.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -51,6 +51,18 @@ spec:
         gatewayNamespace: envoy-gateway
         hostnames:
           - git.${DOMAIN_0}
+      ssh:
+        enabled: true
+        primary: false
+        kind: TCPRoute
+        parentRefs:
+          - name: envoy-external
+            namespace: envoy-gateway
+            sectionName: ssh
+        rules:
+          - backendRefs:
+              - targetSelector:
+                  ssh: ssh
     persistence:
       data:
         enabled: true
@@ -73,6 +85,7 @@ spec:
           containers:
             main:
               env:
+                FORGEJO__server__SSH_PORT: "22"
                 FORGEJO__service__DISABLE_REGISTRATION: "true"
                 FORGEJO__mailer__ENABLED: "true"
                 FORGEJO__mailer__SMTP_ADDR: ${SCALEWAY_SERVER}
