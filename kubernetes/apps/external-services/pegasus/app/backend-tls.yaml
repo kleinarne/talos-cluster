@@ -1,0 +1,14 @@
+apiVersion: gateway.networking.k8s.io/v1alpha3
+kind: BackendTLSPolicy
+metadata:
+  name: es-pegasus-upstream-tls
+  namespace: external-services
+spec:
+  targetRefs:
+    - group: ""
+      kind: Service
+      name: es-pegasus-external-service
+      sectionName: main
+  validation:
+    wellKnownCACertificates: System
+    hostname: pegasus.lan.${DOMAIN_0}
