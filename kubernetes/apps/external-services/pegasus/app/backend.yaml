@@ -1,0 +1,17 @@
+# TrueNAS serves HTTPS; the Backend API carries no CA validation, so this skips
+# verification while keeping the hop TLS-encrypted. http/1.1 ALPN is mandatory:
+# the TrueNAS UI websocket only upgrades over HTTP/1.1, h2 hangs the UI.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: es-pegasus
+  namespace: external-services
+spec:
+  endpoints:
+    - ip:
+        address: ${TRUENAS_IP}
+        port: 10443
+  tls:
+    insecureSkipVerify: true
+    alpnProtocols:
+      - http/1.1
