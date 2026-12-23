@@ -1,0 +1,174 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: paperless-ngx
+  namespace: paperless-ngx
+spec:
+  interval: 15m
+  chart:
+    spec:
+      chart: paperless-ngx
+      version: 19.3.0
+      sourceRef:
+        kind: HelmRepository
+        name: truecharts
+        namespace: flux-system
+      interval: 15m
+  timeout: 20m
+  maxHistory: 3
+  driftDetection:
+    mode: warn
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    TZ: Europe/Berlin
+    global:
+      stopAll: false
+    resources:
+      requests:
+        memory: 1Gi
+      limits:
+        memory: 3Gi
+    workload:
+      main:
+        podSpec:
+          containers:
+            main:
+              env:
+                PAPERLESS_CONSUMER_POLLING_INTERVAL: 10
+                PAPERLESS_CONSUMER_STABILITY_DELAY: 5
+                PAPERLESS_URL: https://paperless.${DOMAIN_0}
+                PAPERLESS_OCR_LANGUAGE: "eng"
+                PAPERLESS_OCR_LANGUAGES: "eng deu"
+                # Native AI -> erazer Ollama (interim backend; standing-vs-interim open in local-ai brief)
+                # gemma4:e4b: non-thinking generation model. Thinking models are unusable for
+                # suggestions: paperless's think:false is dropped by llama-index-llms-ollama
+                # (False or None -> None) - paperless-ngx #14383, discussion #14111.
+                PAPERLESS_AI_ENABLED: "true"
+                PAPERLESS_AI_LLM_BACKEND: "ollama"
+                PAPERLESS_AI_LLM_ENDPOINT: "http://${ERAZER_IP}:11434"
+                PAPERLESS_AI_LLM_MODEL: "gemma4:e4b"
+                PAPERLESS_AI_LLM_OUTPUT_LANGUAGE: "Deutsch"
+                PAPERLESS_AI_LLM_EMBEDDING_BACKEND: "ollama"
+                PAPERLESS_AI_LLM_EMBEDDING_MODEL: "embeddinggemma"
+                PAPERLESS_AI_LLM_REQUEST_TIMEOUT: "900"
+                PAPERLESS_TASK_WORKERS: "2"
+                PAPERLESS_LLM_INDEX_TASK_CRON: "0 21 * * *"
+                # v5: trusted-header SSO is DISABLED until an Envoy SecurityPolicy
+                # forward-auth gate replaces the v4 nginx annotation gate.
+                # Header auth must never be enabled without the gate (fail closed).
+                PAPERLESS_ENABLE_HTTP_REMOTE_USER: "false"
+    dependencies:
+      valkey:
+        enabled: true
+        persistence:
+          data:
+            size: 1Gi
+      postgresql:
+        enabled: true
+        mode: operator
+        depconfig:
+          password: ${PAPERLESS_CNPG_PASSWORD}
+        operator:
+          mode: recovery
+          cluster:
+            instances: 1
+            resources:
+              requests:
+                memory: 128Mi
+              limits:
+                memory: 512Mi
+          recovery:
+            method: object_store
+            credentials: garage-v4
+          backups:
+            enabled: true
+            credentials: garage-v5
+            scheduledBackups:
+              - name: daily-backup
+                schedule: "0 19 0 * * *"
+                backupOwnerReference: self
+                immediate: true
+                suspend: true
+    persistence:
+      data:
+        volsync:
+          # Restore item: reads the frozen repo in the V4 bucket.
+          # Remove this item entirely once the restore is verified.
+          - name: backup
+            type: restic
+            credentials: garage-v4
+            dest:
+              enabled: true
+            src:
+              enabled: false
+          # Ongoing-write item: fresh repo in the V5 bucket.
+          # Enable src after verification.
+          - name: backup-v5
+            type: restic
+            credentials: garage-v5
+            dest:
+              enabled: false
+            src:
+              enabled: false
+              trigger:
+                schedule: 17 0 * * *
+      media:
+#        type: nfs
+#        server: ${TRUENAS_IP}
+#        path: ${PAPERLESS_NFS_PATH}
+        volsync:
+          # Restore item: reads the frozen repo in the V4 bucket.
+          # Remove this item entirely once the restore is verified.
+          - name: backup
+            type: restic
+            credentials: garage-v4
+            dest:
+              enabled: true
+            src:
+              enabled: false
+          # Ongoing-write item: fresh repo in the V5 bucket.
+          # Enable src after verification.
+          - name: backup-v5
+            type: restic
+            credentials: garage-v5
+            dest:
+              enabled: false
+            src:
+              enabled: false
+              trigger:
+                schedule: 18 0 * * *
+      consume:
+        type: nfs
+        server: ${TRUENAS_IP}
+        path: ${PAPERLESS_WATCHDIR_NFS_PATH}
+    route:
+      main:
+        enabled: true
+        gateway: envoy-internal
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - paperless.${DOMAIN_0}    credentials:
+      garage-v4:
+        type: s3
+        url: ${GARAGE_S3_URL}
+        bucket: ${GARAGE_S3_BUCKET_V4}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V4}
+        secretKey: ${GARAGE_S3_SECRETKEY_V4}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V4}
+      garage-v5:
+        type: s3
+        url: ${GARAGE_S3_URL}
+        bucket: ${GARAGE_S3_BUCKET_V5}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V5}
+        secretKey: ${GARAGE_S3_SECRETKEY_V5}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V5}
