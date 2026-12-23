@@ -94,7 +94,8 @@ spec:
         gateway: envoy-internal
         gatewayNamespace: envoy-gateway
         hostnames:
-          - unifi.${DOMAIN_0}    credentials:
+          - unifi.${DOMAIN_0}
+    credentials:
       garage-v4:
         type: s3
         url: ${GARAGE_S3_URL}
