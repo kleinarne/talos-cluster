@@ -1,0 +1,121 @@
+---
+# Forgejo on the TrueCharts forgejo chart (PR truecharts#57012, incubator 0.1.0).
+# The oci.trueforge.org/truecharts HelmRepository serves all trains, so the
+# incubator-to-stable promotion only bumps the chart version here (renovate).
+#
+# Restore path: the v4 instance (official chart, sqlite) is NOT volume-restored.
+# Repos are mirror-pushed from a scratch restic restore into this instance;
+# users, SSH keys and PATs (broker vault-sync) are re-created manually.
+#
+# SSH: Envoy accepts TCP/22 on envoy-external and forwards it to the chart's
+# ssh Service on 2222. Only the advertised port changes; the rootless container
+# keeps listening on the unprivileged Service port.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: forgejo
+  namespace: forgejo
+spec:
+  interval: 15m
+  chart:
+    spec:
+      chart: forgejo
+      version: 0.1.0
+      sourceRef:
+        kind: HelmRepository
+        name: truecharts
+        namespace: flux-system
+      interval: 15m
+  timeout: 20m
+  maxHistory: 3
+  driftDetection:
+    mode: warn
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    TZ: Europe/Berlin
+    global:
+      stopAll: false
+    route:
+      main:
+        enabled: true
+        gateway: envoy-external
+        gatewayNamespace: envoy-gateway
+        hostnames:
+          - git.${DOMAIN_0}
+      ssh:
+        enabled: true
+        primary: false
+        kind: TCPRoute
+        parentRefs:
+          - name: envoy-external
+            namespace: envoy-gateway
+            sectionName: ssh
+        rules:
+          - backendRefs:
+              - targetSelector:
+                  ssh: ssh
+    persistence:
+      data:
+        enabled: true
+        size: 10Gi
+        volsync:
+          # Ongoing-write item only: fresh repo in the V5 bucket.
+          # Enable src after the repo mirror-push migration is verified.
+          - name: backup-v5
+            type: restic
+            credentials: garage-v5
+            dest:
+              enabled: false
+            src:
+              enabled: false
+              trigger:
+                schedule: 21 0 * * *
+    workload:
+      main:
+        podSpec:
+          containers:
+            main:
+              env:
+                FORGEJO__server__SSH_PORT: "22"
+                FORGEJO__service__DISABLE_REGISTRATION: "true"
+                FORGEJO__mailer__ENABLED: "true"
+                FORGEJO__mailer__SMTP_ADDR: ${SCALEWAY_SERVER}
+                FORGEJO__mailer__SMTP_PORT: "465"
+                FORGEJO__mailer__FROM: ${SCALEWAY_SENDER_EMAIL}
+                FORGEJO__mailer__USER: ${SCALEWAY_USERNAME}
+                FORGEJO__mailer__PASSWD: ${SCALEWAY_PASSWORD}
+    dependencies:
+      postgresql:
+        enabled: true
+        mode: operator
+        depconfig:
+          password: ${FORGEJO_CNPG_PASSWORD}
+        operator:
+          cluster:
+            instances: 1
+          backups:
+            enabled: true
+            credentials: garage-v5
+            scheduledBackups:
+              - name: daily-backup
+                schedule: "0 22 0 * * *"
+                backupOwnerReference: self
+                immediate: true
+                suspend: true
+    credentials:
+      garage-v5:
+        type: s3
+        url: ${GARAGE_S3_URL}
+        bucket: ${GARAGE_S3_BUCKET_V5}
+        accessKey: ${GARAGE_S3_ACCESSKEY_V5}
+        secretKey: ${GARAGE_S3_SECRETKEY_V5}
+        encrKey: ${GARAGE_S3_ENCRYPTIONKEY_V5}

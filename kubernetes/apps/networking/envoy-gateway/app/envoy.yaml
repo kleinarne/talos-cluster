@@ -73,6 +73,12 @@ spec:
         certificateRefs:
           - kind: Secret
             name: certificate-issuer-domain-0-wildcard
+    - name: ssh
+      protocol: TCP
+      port: 22
+      allowedRoutes:
+        namespaces:
+          from: All
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
