@@ -54,8 +54,7 @@ spec:
     persistence:
       data:
         volsync:
-          # Restore item: reads the frozen repo in the V4 bucket.
-          # Remove this item entirely once the restore is verified.
+          # Restore the data PVC from the frozen V4 repository.
           - name: backup
             type: restic
             credentials: garage-v4
@@ -63,15 +62,14 @@ spec:
               enabled: true
             src:
               enabled: false
-          # Ongoing-write item: fresh repo in the V5 bucket.
-          # Enable src after verification; scheduledBackups likewise.
+          # Write new backups to V5 without restoring over the recovered data.
           - name: backup-v5
             type: restic
             credentials: garage-v5
             dest:
               enabled: false
             src:
-              enabled: false
+              enabled: true
               trigger:
                 schedule: 10 0 * * *
     route:
@@ -90,12 +88,14 @@ spec:
         operator:
           mode: recovery
           cluster:
+            singleNode: true
             instances: 1
             resources:
               requests:
                 memory: 128Mi
               limits:
                 memory: 512Mi
+          # Bootstrap only: recover the latest V4 backup with CNPG defaults.
           recovery:
             method: object_store
             credentials: garage-v4
@@ -107,7 +107,7 @@ spec:
                 schedule: "0 11 0 * * *"
                 backupOwnerReference: self
                 immediate: true
-                suspend: true
+                suspend: false
     credentials:
       garage-v4:
         type: s3
